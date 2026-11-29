@@ -10,18 +10,20 @@ namespace PulseGym.src.models;
 
 public class Member
 {
-    private int _id = - 1;
-    DateTime _membership_expires_at = DateTime.MinValue;
-    public string id => $"m-{_id:D3}";
+    private DateTime _membership_expires_at = DateTime.MinValue;
+    public string id  { get; set; }
     public string name { get; set; }
     public string membership_expires_at {
         get => _membership_expires_at.ToISOUtcString();
         set => _membership_expires_at = value.ToISOUtcDateTime();
     }
 
+    private Member()
+    {
+    }
     public Member(MemberDto dto)
     {
-        _id = Int32.Parse(dto.id.AsSpan(2));
+        id = dto.id;
         name = dto.name;
         membership_expires_at = dto.membership_expires_at;
     }    

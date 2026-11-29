@@ -18,6 +18,9 @@ public class Class
         set => _starts_at = value.ToISOUtcDateTime();
     }
 
+    private Class()
+    {
+    }
     public Class(ClassDto dto)
     {
         id = dto.id;

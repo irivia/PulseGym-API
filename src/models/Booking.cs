@@ -7,8 +7,21 @@ namespace PulseGym.src.models;
 
 public class Booking
 {
-    public string? ClassId;
-    public Class? Class;
-    public int MemberId;
-    public Member? Member;
+    public int id { get; set; }
+    public string ClassId { get; set; }
+    public Class Class { get; set; }
+    public string MemberId { get; set; }
+    public Member Member { get; set; }
+
+    private Booking()
+    {
+    }
+    public Booking(int id, Member member, Class cls)
+    {
+        this.id = id;
+        Member = member;
+        Class = cls;
+        MemberId = member.id;
+        ClassId = cls.id;
+    }
 }
