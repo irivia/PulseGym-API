@@ -14,9 +14,16 @@ public static class DateTimeHelper
             .ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
     }    
 
-    public static DateTime ToISOUtcDateTime(this string datetime_str)
+    public static DateTime? ToISOUtcDateTime(this string datetime_str)
     {
-        return DateTime.Parse(datetime_str,
-            CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        bool parsed = DateTime.TryParse(
+            datetime_str,
+            CultureInfo.InvariantCulture, 
+            DateTimeStyles.RoundtripKind,
+            out DateTime dt
+        );
+
+        if (!parsed) return null;
+        return dt;
     }
 }

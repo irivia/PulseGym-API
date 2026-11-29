@@ -15,16 +15,32 @@ public class Member
     public string name { get; set; }
     public string membership_expires_at {
         get => _membership_expires_at.ToISOUtcString();
-        set => _membership_expires_at = value.ToISOUtcDateTime();
+        set {
+            DateTime? dt = value.ToISOUtcDateTime();
+            if (dt is not null) {
+                _membership_expires_at = (DateTime)dt;
+            }
+        }
     }
 
     private Member()
     {
     }
-    public Member(MemberDto dto)
+
+    public static Member? Construct(MemberDto dto)
     {
-        id = dto.id;
-        name = dto.name;
-        membership_expires_at = dto.membership_expires_at;
-    }    
+        Member m = new();
+        if (dto.id.Length != 5 || dto.id[0] != 'm' || dto.id[1] != '-')
+            return null;
+        if (!Int32.TryParse(dto.id.AsSpan(2), out int int_id))
+            return null;
+        DateTime? dt = dto.membership_expires_at.ToISOUtcDateTime();
+        if (dt is null)
+            return null;
+        m.id = dto.id;
+        m.name = dto.name;
+        m._membership_expires_at = (DateTime)dt;
+
+        return m;
+    }
 }

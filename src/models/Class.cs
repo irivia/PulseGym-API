@@ -13,19 +13,26 @@ public class Class
     public string id { get; set; }
     public string name { get; set; }
     public int capacity { get; set; }
-    public string starts_at {
-        get => _starts_at.ToISOUtcString();
-        set => _starts_at = value.ToISOUtcDateTime();
-    }
+    private int booked_count { get; set; } = 0;
+    private Queue<Member> waitlist { get; set; } = new();
+    public string starts_at => _starts_at.ToISOUtcString();
 
     private Class()
     {
     }
-    public Class(ClassDto dto)
+    public static Class? Construct(ClassDto dto)
     {
-        id = dto.id;
-        name = dto.name;
-        capacity = dto.capacity;
-        starts_at = dto.starts_at;
+        Class cls = new();
+        if (dto.id.Length == 0)
+            return null;
+        DateTime? dt = dto.starts_at.ToISOUtcDateTime();
+        if (dt is null)
+            return null;
+        cls.id = dto.id;
+        cls.name = dto.name;
+        cls._starts_at = (DateTime)dt;
+        cls.capacity = dto.capacity;
+
+        return cls;
     }
 }
