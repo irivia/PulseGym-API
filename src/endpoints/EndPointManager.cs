@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Reflection.Metadata.Ecma335;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Update;
 
 namespace PulseGym.src.endpoints;
 
@@ -61,12 +62,17 @@ public static class EndPointManager
 
     static IResult UpdateMember(string id, MemberPatchDto patches, AppDbContext db)
     {
-        Member m = db.members.Find(id);
-        if (m is not null) {
-            return Results.Ok(patches);
+        Member? m = db.members.Find(id);
+        if (m is null) {
+            return Results.NotFound();
         }
-        return Results.NotFound();
-    }
+        if (patches.membership_expires_at.ToISOUtcDateTime() is null) {
+            return Results.BadRequest(NewErr("invalid_request", "Invalid time format"));
+        }
+        m.membership_expires_at = patches.membership_expires_at;
+        db.SaveChanges();
+        return Results.Ok(new MemberDto(m.id, m.name, m.membership_expires_at));
+   }
 
     public static void MapEndPoints(this WebApplication app)
     {
