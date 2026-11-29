@@ -15,7 +15,15 @@ public class Class
     public int capacity { get; set; }
     private int booked_count { get; set; } = 0;
     private Queue<Member> waitlist { get; set; } = new();
-    public string starts_at => _starts_at.ToISOUtcString();
+    public string starts_at {
+        get => _starts_at.ToISOUtcString();
+        set {
+            DateTime? dt = value.ToISOUtcDateTime();
+            if (dt is not null) {
+                _starts_at = (DateTime)dt;
+            }
+        }
+    }
 
     private Class()
     {
@@ -23,7 +31,7 @@ public class Class
     public static Class? Construct(ClassDto dto)
     {
         Class cls = new();
-        if (dto.id.Length == 0)
+        if (dto.id.Length == 0 || dto.capacity < 1)
             return null;
         DateTime? dt = dto.starts_at.ToISOUtcDateTime();
         if (dt is null)

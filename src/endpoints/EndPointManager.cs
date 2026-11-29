@@ -74,13 +74,23 @@ public static class EndPointManager
         return Results.Ok(new MemberDto(m.id, m.name, m.membership_expires_at));
    }
 
-    public static void MapEndPoints(this WebApplication app)
+    static IResult CreateClass(ClassDto cls, AppDbContext db)
     {
-        var members_group = app.MapGroup("members");
+        if (db.classes.Find(cls.id) is not null) {
+            return Results.Conflict(NewErr("class_exists",
+                $"class {cls.id} already exists"));
+        }
+        Class? new_class = Class.Construct(cls);
+        if (new_class is null) {
+            return Results.BadRequest(NewErr("invalid_request", "Missing or invalid input"));
+        }
+        db.classes.Add(new_class);
+        db.SaveChanges();
+        return Results.Created("classes", cls);
+    }
 
-        app.MapGet("/", () => "Hello World!");
-        app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-        app.MapPost("/admin/reset", (AppDbContext db) => Reset(db));
+    static void MapMemberFunctions(RouteGroupBuilder members_group)
+    {
         members_group.MapGet("/", 
             (AppDbContext db) => GetMembers(db));
         members_group.MapGet("/{id}", 
@@ -89,5 +99,17 @@ public static class EndPointManager
             (MemberDto m, AppDbContext db) => CreateMember(m, db));
         members_group.MapPatch("/{id}", 
             (string id, MemberPatchDto m, AppDbContext db) => UpdateMember(id, m, db));
+    }
+
+    public static void MapEndPoints(this WebApplication app)
+    {
+        var members_group = app.MapGroup("members");
+        var class_group = app.MapGroup("classes");
+
+        app.MapGet("/", () => "Hello World!");
+        app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+        app.MapPost("/admin/reset", (AppDbContext db) => Reset(db));
+        MapMemberFunctions(members_group);
+        class_group.MapPost("/", (ClassDto cls, AppDbContext db) => CreateClass(cls, db));
     }
 }
