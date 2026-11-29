@@ -32,8 +32,6 @@ public class Member
         Member m = new();
         if (dto.id.Length == 0)
             return null;
-        if (!Int32.TryParse(dto.id.AsSpan(2), out int int_id))
-            return null;
         DateTime? dt = dto.membership_expires_at.ToISOUtcDateTime();
         if (dt is null)
             return null;
