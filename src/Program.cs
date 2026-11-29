@@ -13,4 +13,6 @@ var app = builder.Build();
 
 app.MapEndPoints();
 
+app.MigrateDb();
+
 app.Run();
