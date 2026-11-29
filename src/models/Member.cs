@@ -30,7 +30,7 @@ public class Member
     public static Member? Construct(MemberDto dto)
     {
         Member m = new();
-        if (dto.id.Length != 5 || dto.id[0] != 'm' || dto.id[1] != '-')
+        if (dto.id.Length == 0)
             return null;
         if (!Int32.TryParse(dto.id.AsSpan(2), out int int_id))
             return null;
