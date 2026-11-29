@@ -10,7 +10,8 @@ public static class DataExtensions
 {
     public static void AddDbContext(this WebApplicationBuilder builder)
     {
-        const string connection_string = "Data Source=app.db";
+        var connection_string = builder.Configuration
+            .GetConnectionString("DefaultConnection");
         builder.Services.AddSqlite<AppDbContext>(connection_string);
     }
     
