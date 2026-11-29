@@ -5,14 +5,10 @@ using PulseGym.src.endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
 
-const string connection_string = "Data Source=app.db";
-
-builder.Services.AddSqlite<AppDbContext>(connection_string);
+builder.AddDbContext();
 
 var app = builder.Build();
 
 app.MapEndPoints();
-
 app.MigrateDb();
-
 app.Run();

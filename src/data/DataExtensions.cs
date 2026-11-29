@@ -8,6 +8,12 @@ namespace PulseGym.src.data;
 
 public static class DataExtensions
 {
+    public static void AddDbContext(this WebApplicationBuilder builder)
+    {
+        const string connection_string = "Data Source=app.db";
+        builder.Services.AddSqlite<AppDbContext>(connection_string);
+    }
+    
     public static void MigrateDb(this WebApplication app)
     {
         using var scope = app.Services.CreateScope();
