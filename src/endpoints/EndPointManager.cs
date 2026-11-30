@@ -149,13 +149,14 @@ public static class EndPointManager
         if (booking.IsCancelled()) {
             return Results.Conflict(NewErr("already_cancelled", "Booking already cancelled"));
         }
-        booking.Cancel();
-        Booking? promoted = booking.Class.CancelBooking();
-        if (promoted is not null) {
-            db.bookings.Add(promoted);
-        }
+        Booking? promoted = db.bookings
+            .Where(b => b.status == Booking.StatusWaitlisted)
+            .OrderBy(b => b.id)
+            .First();
+        booking.SetCancelled();
+        promoted?.SetBooked();
         db.SaveChanges();
-        BookingDeleteDto dto = new(id, "cancelled", promoted?.id.ToString());
+        BookingDeleteDto dto = new(id, booking.status, promoted?.id.ToString());
         return Results.Ok(dto);
     }
 
