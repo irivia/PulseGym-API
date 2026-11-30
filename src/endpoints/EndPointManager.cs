@@ -92,36 +92,29 @@ public static class EndPointManager
         return Results.Created("classes", cls);
     }
 
-    static IResult BookClass(IHeaderDictionary header, string id, MemberKeyDto mem_dto, AppDbContext db)
+    static IResult BookClass(IHeaderDictionary header, string class_id, MemberKeyDto mem_dto, AppDbContext db)
     {
-        string route = $"classes/{id}/bookings";
-        string mem_id = mem_dto.member_id;
-        if (!header.TryGetValue("Idempotency-Key", out var unique_key)) {
+        if (!header.TryGetValue("Idempotency-Key", out var unique_key))
             return Results.BadRequest(NewErr("invalid_request", "Missing Idempotency-Key or bad body"));
-        }
-        Member? mem = db.members.Find(mem_id);
-        if (mem is null) {
-            return Results.NotFound(NewErr("member_not_found", "Member doesn't exist")); 
-        }
-        Class? cls = db.classes.Find(id);
-        if (cls is null) {
-            return Results.NotFound(NewErr("class_not_found", "Class doesn't exist")); 
-        }
 
-        Booking? old_booking = db.bookings.FirstOrDefault(b => b.ClassId == cls.id && b.MemberId == mem_id);
+        string route = $"classes/{class_id}/bookings";
+        string mem_id = mem_dto.member_id;
+        Booking? old_booking = db.bookings.FirstOrDefault(b => b.ClassId == class_id && b.MemberId == mem_id);
 
-        if (!unique_keys.Add(unique_key) && old_booking is not null) {
-            BookingDto samebdto = new(old_booking.id.ToString(), cls.id, mem.id, "booked");
-            return Results.Ok(samebdto);
-        }
-
-        if (old_booking is not null) {
+        if (!unique_keys.Add(unique_key) && old_booking is not null)
+            return Results.Ok(old_booking.ToDto());
+        else if (old_booking is not null)
             return Results.Conflict(NewErr("already_booked", "Member is already booked to this class"));
-        }
 
-        if (!mem.IsMembershipActive()) {
+        Member? mem = db.members.Find(mem_id);
+        if (mem is null)
+            return Results.NotFound(NewErr("member_not_found", "Member doesn't exist")); 
+        Class? cls = db.classes.Find(class_id);
+        if (cls is null)
+            return Results.NotFound(NewErr("class_not_found", "Class doesn't exist")); 
+
+        if (!mem.IsMembershipActive())
             return Results.Json(NewErr("membership_inactive", "Membership is expired"), statusCode: 403);
-        }
 
         Booking new_booking = new(mem, cls);
 
@@ -135,9 +128,7 @@ public static class EndPointManager
         db.bookings.Add(new_booking);
         db.SaveChanges();
 
-        BookingDto bdto = new(new_booking.id.ToString(), cls.id, mem_id, "booked");
-
-        return Results.Created(route, bdto);
+        return Results.Created(route, new_booking.ToDto());
     }
 
     static IResult DeleteBooking(int id, AppDbContext db)
@@ -155,7 +146,7 @@ public static class EndPointManager
             db.bookings.Add(promoted);
         }
         db.SaveChanges();
-        BookingDeleteDto dto = new(id.ToString(), "cancelled", promoted?.id.ToString());
+        BookingDeleteDto dto = new(id, "cancelled", promoted?.id.ToString());
         return Results.Ok(dto);
     }
 
