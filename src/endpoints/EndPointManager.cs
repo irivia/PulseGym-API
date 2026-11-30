@@ -11,6 +11,7 @@ using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Update;
 using Microsoft.Net.Http.Headers;
+using System.IO.Pipelines;
 
 namespace PulseGym.src.endpoints;
 
@@ -122,41 +123,58 @@ public static class EndPointManager
             return Results.Json(NewErr("membership_inactive", "Membership is expired"), statusCode: 403);
 
         Booking new_booking = new(mem, cls);
+        IResult result;
 
-        if (cls.booked_count >= cls.capacity) {
+        if (cls.booked_count < cls.capacity) {
+            cls.IncrementBookedCount();
+            new_booking.SetBooked();
+            db.bookings.Add(new_booking);
+            result = Results.Created(route, new_booking.ToDto());
+        }
+        else {
             new_booking.SetWaitlisted();
             db.Add(new_booking);
-            db.SaveChanges();
-            int waitlisted_count = db.bookings.Where(b => b.status == Booking.StatusWaitlisted).ToList().Count;
-            WaitListedDto waitdto = new("waitlisted", waitlisted_count);
-            return Results.Created(route, waitdto);
+            int waitlisted_count = db.bookings.
+                Where(b => b.ClassId == class_id && b.status == Booking.StatusWaitlisted).
+                ToList().Count;
+            WaitListedDto waitdto = new(new_booking.status, waitlisted_count);
+            result = Results.Created(route, waitdto);
         }
 
-        cls.booked_count++;
-        new_booking.SetBooked();
-        db.bookings.Add(new_booking);
         db.SaveChanges();
-
-        return Results.Created(route, new_booking.ToDto());
+        return result; 
     }
 
     static IResult DeleteBooking(int id, AppDbContext db)
     {
         Booking? booking = db.bookings.Find(id);
-        if (booking is null) {
+        if (booking is null)
             return Results.NotFound(NewErr("booking_not_found", "Booking does not exist"));
-        }
-        if (booking.IsCancelled()) {
+        if (booking.IsCancelled())
             return Results.Conflict(NewErr("already_cancelled", "Booking already cancelled"));
+        Booking? promoted = null;
+        if (booking.IsBooked()) {
+            booking.SetCancelled();
+            var expired_members = db.members
+                .ToList()
+                .Where(m => !m.IsMembershipActive())
+                .Select(m => m.id)
+                .ToHashSet();
+            var grouped = db.bookings
+                .Where(b => b.ClassId == booking.ClassId && b.status == Booking.StatusWaitlisted)
+                .OrderBy(b => b.id)
+                .ToList()
+                .ToLookup(b => !expired_members.Contains(b.MemberId));
+            promoted = grouped[true].FirstOrDefault();
+            if (promoted is null)
+                db.classes.Find(booking.ClassId)?.DecrementBookedCount();
+            foreach (var b in grouped[false]) {
+                b.SetSkipped();
+            }
         }
-        Booking? promoted = db.bookings
-            .Where(b => b.status == Booking.StatusWaitlisted)
-            .OrderBy(b => b.id)
-            .First();
-        booking.SetCancelled();
         promoted?.SetBooked();
         db.SaveChanges();
-        BookingDeleteDto dto = new(id, booking.status, promoted?.id.ToString());
+        BookingDeleteDto dto = new(booking.ID(), booking.status, promoted?.ID());
         return Results.Ok(dto);
     }
 
