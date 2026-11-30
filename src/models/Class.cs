@@ -63,4 +63,9 @@ public class Class
         booked_count -= 1;
         return null;
     }
+
+    public int GetBookedCount()
+    {
+        return booked_count;
+    }
 }
