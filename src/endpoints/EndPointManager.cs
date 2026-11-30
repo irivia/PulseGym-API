@@ -92,6 +92,11 @@ public static class EndPointManager
         return Results.Created("classes", cls);
     }
 
+    static IResult GetAllClasses(AppDbContext db)
+    {
+        return Results.Ok(db.classes);
+    }
+
     static IResult BookClass(IHeaderDictionary header, string class_id, MemberKeyDto mem_dto, AppDbContext db)
     {
         if (!header.TryGetValue("Idempotency-Key", out var unique_key))
@@ -164,6 +169,7 @@ public static class EndPointManager
 
     static void MapClassFunctions(RouteGroupBuilder class_group)
     {
+        class_group.MapGet("/", (AppDbContext db) => GetAllClasses(db));
         class_group.MapPost("/", (ClassDto cls, AppDbContext db) => CreateClass(cls, db));
         class_group.MapPost("/{class_id}/bookings", 
             (HttpRequest req, string class_id, MemberKeyDto mem_dto, AppDbContext db) => 
