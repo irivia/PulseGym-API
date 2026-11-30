@@ -123,13 +123,17 @@ public static class EndPointManager
 
         Booking new_booking = new(mem, cls);
 
-        int pos = cls.Book(new_booking);
-
-        if (pos > 0) {
-            WaitListedDto waitdto = new("waitlisted", pos);
+        if (cls.booked_count >= cls.capacity) {
+            new_booking.SetWaitlisted();
+            db.Add(new_booking);
+            db.SaveChanges();
+            int waitlisted_count = db.bookings.Where(b => b.status == Booking.StatusWaitlisted).ToList().Count;
+            WaitListedDto waitdto = new("waitlisted", waitlisted_count);
             return Results.Created(route, waitdto);
         }
 
+        cls.booked_count++;
+        new_booking.SetBooked();
         db.bookings.Add(new_booking);
         db.SaveChanges();
 
