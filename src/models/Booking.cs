@@ -11,21 +11,18 @@ public class Booking
 {
     [Key]public int id { get; set; }
     public string ClassId { get; set; }
-    public Class Class { get; set; }
     public string MemberId { get; set; }
-    public Member Member { get; set; }
     public string status { get; set; }
     public static readonly string StatusBooked = "booked";
     public static readonly string StatusCancelled = "cancelled";
     public static readonly string StatusWaitlisted = "waitlisted";
+    public static readonly string StatusSkipped = "skipped";
 
     private Booking()
     {
     }
     public Booking(Member member, Class cls)
     {
-        Member = member;
-        Class = cls;
         MemberId = member.id;
         ClassId = cls.id;
     }
@@ -55,15 +52,23 @@ public class Booking
         status = StatusWaitlisted;
     }
 
+    public void SetSkipped()
+    {
+        status = StatusSkipped;
+    }
+
     public bool IsWaitlisted()
     {
         return status == StatusWaitlisted;
     }
 
-
+    public string ID()
+    {
+        return id.ToString();
+    }
 
     public BookingDto ToDto()
     {
-        return new BookingDto(id, ClassId, MemberId, status);
+        return new BookingDto(ID(), ClassId, MemberId, status);
     }
 }
