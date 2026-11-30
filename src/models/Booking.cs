@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Threading.Tasks;
+using PulseGym.src.dtos;
 
 namespace PulseGym.src.models;
 
@@ -24,6 +25,11 @@ public class Booking
         Class = cls;
         MemberId = member.id;
         ClassId = cls.id;
+    }
+
+    public BookingDto ToDto()
+    {
+        return new BookingDto(id, ClassId, MemberId, cancelled ? "cancelled" : "booked");
     }
 
     public void Cancel()
