@@ -57,6 +57,10 @@ public class Booking
         status = StatusSkipped;
     }
 
+    public bool IsSkipped()
+    {
+        return status == StatusSkipped;
+    }
     public bool IsWaitlisted()
     {
         return status == StatusWaitlisted;
