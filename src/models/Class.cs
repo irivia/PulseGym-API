@@ -11,11 +11,11 @@ namespace PulseGym.src.models;
 public class Class
 {
     private DateTime _starts_at = DateTime.MinValue;
+    private int booked_count = 0;
+    private Queue<Booking> waitlist = new();
     public string id { get; set; }
     public string name { get; set; }
     public int capacity { get; set; }
-    private int booked_count = 0;
-    private Queue<Booking> waitlist = new();
     public string starts_at {
         get => _starts_at.ToISOUtcString();
         set {
@@ -45,7 +45,7 @@ public class Class
         return cls;
     }
 
-    public int BookClass(Booking booking)
+    public int Book(Booking booking)
     {
         if (booked_count >= capacity) {
             waitlist.Enqueue(booking);
@@ -53,5 +53,14 @@ public class Class
         }
         booked_count += 1;
         return 0;
+    }
+
+    public Booking? CancelBooking()
+    {
+        if (waitlist.Count > 0) {
+            return waitlist.Dequeue();
+        }
+        booked_count -= 1;
+        return null;
     }
 }

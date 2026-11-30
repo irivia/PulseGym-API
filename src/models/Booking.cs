@@ -13,6 +13,7 @@ public class Booking
     public Class Class { get; set; }
     public string MemberId { get; set; }
     public Member Member { get; set; }
+    private bool cancelled = false;
 
     private Booking()
     {
@@ -23,5 +24,15 @@ public class Booking
         Class = cls;
         MemberId = member.id;
         ClassId = cls.id;
+    }
+
+    public void Cancel()
+    {
+        cancelled = true;
+    }
+
+    public bool IsCancelled()
+    {
+        return cancelled;
     }
 }
