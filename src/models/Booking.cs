@@ -14,7 +14,10 @@ public class Booking
     public Class Class { get; set; }
     public string MemberId { get; set; }
     public Member Member { get; set; }
-    private bool cancelled = false;
+    public string status { get; set; }
+    public static readonly string StatusBooked = "booked";
+    public static readonly string StatusCancelled = "cancelled";
+    public static readonly string StatusWaitlisted = "waitlisted";
 
     private Booking()
     {
@@ -27,18 +30,40 @@ public class Booking
         ClassId = cls.id;
     }
 
-    public BookingDto ToDto()
+    public void SetBooked()
     {
-        return new BookingDto(id, ClassId, MemberId, cancelled ? "cancelled" : "booked");
+        status = StatusBooked;
     }
 
-    public void Cancel()
+    public bool IsBooked()
     {
-        cancelled = true;
+        return status == StatusBooked;
+    }
+
+    public void SetCancelled()
+    {
+        status = StatusCancelled;
     }
 
     public bool IsCancelled()
     {
-        return cancelled;
+        return status == StatusCancelled;
+    }
+
+    public void SetWaitlisted()
+    {
+        status = StatusWaitlisted;
+    }
+
+    public bool IsWaitlisted()
+    {
+        return status == StatusWaitlisted;
+    }
+
+
+
+    public BookingDto ToDto()
+    {
+        return new BookingDto(id, ClassId, MemberId, status);
     }
 }
