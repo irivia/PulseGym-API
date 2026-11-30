@@ -10,11 +10,14 @@ using System.Reflection.Metadata.Ecma335;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Update;
+using Microsoft.Net.Http.Headers;
 
 namespace PulseGym.src.endpoints;
 
 public static class EndPointManager
 {
+    private static HashSet<string> unique_keys = new();
+
     record Error(
         ErrorDto error
     );
@@ -89,6 +92,60 @@ public static class EndPointManager
         return Results.Created("classes", cls);
     }
 
+    static IResult BookClass(IHeaderDictionary header, string id, MemberKeyDto mem_dto, AppDbContext db)
+    {
+        string route = $"classes/{id}/bookings";
+        string mem_id = mem_dto.member_id;
+        if (!header.TryGetValue("Idempotency-Key", out var unique_key)) {
+            return Results.BadRequest(NewErr("invalid_request", "Missing Idempotency-Key or bad body"));
+        }
+        Member? mem = db.members.Find(mem_id);
+        if (mem is null) {
+            return Results.NotFound(NewErr("member_not_found", "Member doesn't exist")); 
+        }
+        Class? cls = db.classes.Find(id);
+        if (cls is null) {
+            return Results.NotFound(NewErr("class_not_found", "Class doesn't exist")); 
+        }
+
+        Booking? old_booking = db.bookings.FirstOrDefault(b => b.ClassId == id && b.MemberId == mem_id);
+
+        if (!unique_keys.Add(unique_key) && old_booking is not null) {
+            BookingDto samebdto = new(old_booking.id.ToString(), cls.id, mem.id, "booked");
+            return Results.Ok(samebdto);
+        }
+
+        if (old_booking is not null) {
+            return Results.Conflict(NewErr("already_booked", "Member is already booked to this class"));
+        }
+
+        if (!mem.IsMembershipActive()) {
+            return Results.Json(NewErr("membership_inactive", "Membership is expired"), statusCode: 403);
+        }
+
+        Booking new_booking = new(mem, cls);
+
+        int pos = cls.BookClass(new_booking);
+
+        if (pos > 0) {
+            WaitListedDto waitdto = new("...", "waitlisted", pos);
+            return Results.Created(route, waitdto);
+        }
+
+        db.bookings.Add(new_booking);
+        db.SaveChanges();
+
+        BookingDto bdto = new(new_booking.id.ToString(), id, mem_id, "booked");
+
+
+        return Results.Created(route, bdto);
+    }
+
+    static IResult DeleteBooking(int id, AppDbContext db)
+    {
+        return Results.Ok();
+    }
+
     static void MapMemberFunctions(RouteGroupBuilder members_group)
     {
         members_group.MapGet("/", 
@@ -101,15 +158,26 @@ public static class EndPointManager
             (string id, MemberPatchDto m, AppDbContext db) => UpdateMember(id, m, db));
     }
 
+    static void MapClassFunctions(RouteGroupBuilder class_group)
+    {
+        class_group.MapPost("/", (ClassDto cls, AppDbContext db) => CreateClass(cls, db));
+        class_group.MapPost("/{class_id}/bookings", 
+            (HttpRequest req, string class_id, MemberKeyDto mem_dto, AppDbContext db) => 
+                BookClass(req.Headers, class_id, mem_dto, db));
+    }
+
     public static void MapEndPoints(this WebApplication app)
     {
         var members_group = app.MapGroup("members");
         var class_group = app.MapGroup("classes");
+        var bookings_group = app.MapGroup("bookings");
 
         app.MapGet("/", () => "Hello World!");
         app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
         app.MapPost("/admin/reset", (AppDbContext db) => Reset(db));
+        bookings_group.MapDelete("/{booking_id}", 
+            (int booking_id, AppDbContext db) => DeleteBooking(booking_id, db));
         MapMemberFunctions(members_group);
-        class_group.MapPost("/", (ClassDto cls, AppDbContext db) => CreateClass(cls, db));
+        MapClassFunctions(class_group);
     }
 }
