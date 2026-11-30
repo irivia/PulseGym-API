@@ -142,7 +142,21 @@ public static class EndPointManager
 
     static IResult DeleteBooking(int id, AppDbContext db)
     {
-        return Results.Ok();
+        Booking? booking = db.bookings.Find(id);
+        if (booking is null) {
+            return Results.NotFound(NewErr("booking_not_found", "Booking does not exist"));
+        }
+        if (booking.IsCancelled()) {
+            return Results.Conflict(NewErr("already_cancelled", "Booking already cancelled"));
+        }
+        booking.Cancel();
+        Booking? promoted = booking.Class.CancelBooking();
+        if (promoted is not null) {
+            db.bookings.Add(promoted);
+        }
+        db.SaveChanges();
+        BookingDeleteDto dto = new(id.ToString(), "cancelled", promoted?.id.ToString());
+        return Results.Ok(dto);
     }
 
     static void MapMemberFunctions(RouteGroupBuilder members_group)
