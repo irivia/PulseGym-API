@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
+using PulseGym.src.data;
 using PulseGym.src.dtos;
 
 namespace PulseGym.src.models;
@@ -13,8 +14,8 @@ public class Class
     public string id { get; set; }
     public string name { get; set; }
     public int capacity { get; set; }
-    private int booked_count { get; set; } = 0;
-    private Queue<Member> waitlist { get; set; } = new();
+    private int booked_count = 0;
+    private Queue<Booking> waitlist = new();
     public string starts_at {
         get => _starts_at.ToISOUtcString();
         set {
@@ -42,5 +43,15 @@ public class Class
         cls.capacity = dto.capacity;
 
         return cls;
+    }
+
+    public int BookClass(Booking booking)
+    {
+        if (booked_count >= capacity) {
+            waitlist.Enqueue(booking);
+            return waitlist.Count;
+        }
+        booked_count += 1;
+        return 0;
     }
 }
