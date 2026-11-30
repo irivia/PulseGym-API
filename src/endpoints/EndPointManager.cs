@@ -108,7 +108,7 @@ public static class EndPointManager
             return Results.NotFound(NewErr("class_not_found", "Class doesn't exist")); 
         }
 
-        Booking? old_booking = db.bookings.FirstOrDefault(b => b.ClassId == id && b.MemberId == mem_id);
+        Booking? old_booking = db.bookings.FirstOrDefault(b => b.ClassId == cls.id && b.MemberId == mem_id);
 
         if (!unique_keys.Add(unique_key) && old_booking is not null) {
             BookingDto samebdto = new(old_booking.id.ToString(), cls.id, mem.id, "booked");
@@ -125,18 +125,17 @@ public static class EndPointManager
 
         Booking new_booking = new(mem, cls);
 
-        int pos = cls.BookClass(new_booking);
+        int pos = cls.Book(new_booking);
 
         if (pos > 0) {
-            WaitListedDto waitdto = new("...", "waitlisted", pos);
+            WaitListedDto waitdto = new("waitlisted", pos);
             return Results.Created(route, waitdto);
         }
 
         db.bookings.Add(new_booking);
         db.SaveChanges();
 
-        BookingDto bdto = new(new_booking.id.ToString(), id, mem_id, "booked");
-
+        BookingDto bdto = new(new_booking.id.ToString(), cls.id, mem_id, "booked");
 
         return Results.Created(route, bdto);
     }
