@@ -44,4 +44,14 @@ public class Class
 
         return cls;
     }
+
+    public void IncrementBookedCount()
+    {
+        booked_count += 1;
+    }
+
+    public void DecrementBookedCount()
+    {
+        booked_count -= 1;
+    }
 }
