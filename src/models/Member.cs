@@ -41,4 +41,9 @@ public class Member
 
         return m;
     }
+
+    public bool IsMembershipActive()
+    {
+        return _membership_expires_at > DateTime.UtcNow;
+    }
 }
