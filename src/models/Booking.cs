@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -7,7 +8,7 @@ namespace PulseGym.src.models;
 
 public class Booking
 {
-    public int id { get; set; }
+    [Key]public int id { get; set; }
     public string ClassId { get; set; }
     public Class Class { get; set; }
     public string MemberId { get; set; }
@@ -16,9 +17,8 @@ public class Booking
     private Booking()
     {
     }
-    public Booking(int id, Member member, Class cls)
+    public Booking(Member member, Class cls)
     {
-        this.id = id;
         Member = member;
         Class = cls;
         MemberId = member.id;
