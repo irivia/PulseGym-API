@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace PulseGym.src.dtos;
 
 public class BookingDeleteDto(
-    string booking_id,
+    int booking_id,
     string status,
     string? promoted_booking_id
 );
