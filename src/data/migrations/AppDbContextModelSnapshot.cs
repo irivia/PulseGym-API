@@ -30,6 +30,10 @@ namespace PulseGym.src.data.migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.HasKey("id");
 
                     b.HasIndex("ClassId");
@@ -43,6 +47,9 @@ namespace PulseGym.src.data.migrations
                 {
                     b.Property<string>("id")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("booked_count")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("capacity")
                         .HasColumnType("INTEGER");
