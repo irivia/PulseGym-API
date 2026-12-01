@@ -105,6 +105,12 @@ public static class BookingHelper
 
     public static GetBookingDto GetBooking(Booking booking, AppDbContext db)
     {
-        return new(booking.ID(), booking.ClassId, booking.MemberId, booking.status, booking.waitlist_position);
+        return new(
+            booking.ID(), 
+            booking.ClassId,
+            booking.MemberId,
+            booking.status,
+            booking.IsWaitlisted() ? booking.waitlist_position : (int?)null
+        );
     }
 }
