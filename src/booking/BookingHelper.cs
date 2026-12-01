@@ -74,26 +74,26 @@ public static class BookingHelper
             bool isbooked = booking.IsBooked();
             booking.SetCancelled();
             var waitlist = db.GetWaitlistedBookings(booking.ClassId);
-            Dictionary<string, Member> members_by_id = db.members 
-                .ToDictionary(m =>  m.id, m => m );
-            foreach (var b in waitlist) {
-                if (members_by_id.TryGetValue(b.MemberId, out Member mem) 
-                    && mem.IsMembershipActive()) {
-                    if (isbooked) {
+            if (isbooked) {
+                var members_by_id = db.members 
+                    .ToDictionary(m =>  m.id, m => m );
+                foreach (var b in waitlist) {
+                    if (members_by_id.TryGetValue(b.MemberId, out Member mem) 
+                        && mem.IsMembershipActive()) {
                         promoted_booking = b;
                         promoted_booking.SetBooked();
                         promoted_booking.waitlist_position = 0;
+                        break;
                     }
-                    break;
+                    b.SetSkipped();
                 }
-                b.SetSkipped();
-            }
-            if (isbooked && promoted_booking is null) {
-                Class? cls = await db.classes.FindAsync(booking.ClassId);
-                cls?.DecrementBookedCount();
+                if (promoted_booking is null) {
+                    Class? cls = await db.classes.FindAsync(booking.ClassId);
+                    cls?.DecrementBookedCount();
+                }
             }
             int i = 1;
-            foreach (var b in db.GetWaitlistedBookings(booking.ClassId)) {
+            foreach (var b in waitlist.Where(b => b.IsWaitlisted())) {
                 b.waitlist_position = i++;
             }
         }
