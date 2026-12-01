@@ -54,9 +54,9 @@ public static class EndPointManager
 
     static async Task<IResult> Reset(AppDbContext db)
     {
-        db.members.ExecuteDelete();
-        db.classes.ExecuteDelete();
-        db.bookings.ExecuteDelete();
+        await db.members.ExecuteDeleteAsync();
+        await db.classes.ExecuteDeleteAsync();
+        await db.bookings.ExecuteDeleteAsync();
         await db.SaveChangesAsync();
 
         return Results.NoContent();
