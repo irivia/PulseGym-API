@@ -10,8 +10,8 @@ using PulseGym.src.data;
 namespace PulseGym.src.data.migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261130150750_AddClassColumns")]
-    partial class AddClassColumns
+    [Migration("20261201181551_AllBookingsColumns")]
+    partial class AllBookingsColumns
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -37,11 +37,10 @@ namespace PulseGym.src.data.migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("waitlist_position")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("id");
-
-                    b.HasIndex("ClassId");
-
-                    b.HasIndex("MemberId");
 
                     b.ToTable("bookings");
                 });
@@ -86,25 +85,6 @@ namespace PulseGym.src.data.migrations
                     b.HasKey("id");
 
                     b.ToTable("members");
-                });
-
-            modelBuilder.Entity("PulseGym.src.models.Booking", b =>
-                {
-                    b.HasOne("PulseGym.src.models.Class", "Class")
-                        .WithMany()
-                        .HasForeignKey("ClassId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("PulseGym.src.models.Member", "Member")
-                        .WithMany()
-                        .HasForeignKey("MemberId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Class");
-
-                    b.Navigation("Member");
                 });
 #pragma warning restore 612, 618
         }
