@@ -13,6 +13,7 @@ public class Booking
     public string ClassId { get; set; }
     public string MemberId { get; set; }
     public string status { get; set; }
+    public int waitlist_position { get; set; } = 0;
     public static readonly string StatusBooked = "booked";
     public static readonly string StatusCancelled = "cancelled";
     public static readonly string StatusWaitlisted = "waitlisted";
@@ -21,10 +22,10 @@ public class Booking
     private Booking()
     {
     }
-    public Booking(Member member, Class cls)
+    public Booking(string class_id, string member_id)
     {
-        MemberId = member.id;
-        ClassId = cls.id;
+        ClassId = class_id;
+        MemberId = member_id;
     }
 
     public void SetBooked()

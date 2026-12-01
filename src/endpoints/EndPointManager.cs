@@ -12,12 +12,34 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Update;
 using Microsoft.Net.Http.Headers;
 using System.IO.Pipelines;
+using PulseGym.src.booking;
 
 namespace PulseGym.src.endpoints;
 
 public static class EndPointManager
 {
-    private static HashSet<string> unique_keys = new();
+    public enum BookingTag {
+        Booked,
+        Waitlisted
+    }
+    public struct BookingResult {
+        public BookingTag tag { get; set; }
+        public BookingDto booking { get; set; }
+        public WaitListedDto waitlisted { get; set; }
+
+        public BookingResult(BookingDto bookingdto)
+        {
+            tag = BookingTag.Booked;
+            booking = bookingdto;
+        }
+
+        public BookingResult(WaitListedDto waitlistdto)
+        {
+            tag = BookingTag.Waitlisted;
+            waitlisted = waitlistdto;
+        }
+    }
+    private static Dictionary<string, BookingResult> unique_keys = new();
 
     record Error(
         ErrorDto error
@@ -98,84 +120,74 @@ public static class EndPointManager
         return Results.Ok(db.classes);
     }
 
+    static IResult GetClass(string class_id, AppDbContext db)
+    {
+        Class? cls = db.classes.Find(class_id);
+        if (cls is null)
+            return Results.NotFound(NewErr("class_not_found", "Class doesn't exist")); 
+
+        return Results.Ok(db.GetClassWithWaitlist(cls));
+    }
+
     static IResult BookClass(IHeaderDictionary header, string class_id, MemberKeyDto mem_dto, AppDbContext db)
     {
         if (!header.TryGetValue("Idempotency-Key", out var unique_key))
             return Results.BadRequest(NewErr("invalid_request", "Missing Idempotency-Key or bad body"));
 
         string route = $"classes/{class_id}/bookings";
-        string mem_id = mem_dto.member_id;
-        Booking? old_booking = db.bookings.FirstOrDefault(b => b.ClassId == class_id && b.MemberId == mem_id);
+        string member_id = mem_dto.member_id;
 
-        if (!unique_keys.Add(unique_key) && old_booking is not null)
-            return Results.Ok(old_booking.ToDto());
-        else if (old_booking is not null)
-            return Results.Conflict(NewErr("already_booked", "Member is already booked to this class"));
+        if (unique_keys.ContainsKey(unique_key)) {
+            BookingResult result = unique_keys[unique_key];
+            if (result.tag == BookingTag.Booked)
+                return Results.Ok(result.booking);
+            else
+                return Results.Ok(result.waitlisted);
+        }
 
-        Member? mem = db.members.Find(mem_id);
-        if (mem is null)
+        switch (BookingHelper.BookClass(class_id, member_id,db, out Booking? new_booking)) {
+        case BookClassResults.MemberNotFound:
             return Results.NotFound(NewErr("member_not_found", "Member doesn't exist")); 
-        Class? cls = db.classes.Find(class_id);
-        if (cls is null)
+        case BookClassResults.ClassNotFound:
             return Results.NotFound(NewErr("class_not_found", "Class doesn't exist")); 
-
-        if (!mem.IsMembershipActive())
+        case BookClassResults.AlreadyBooked:
+            return Results.Conflict(NewErr("already_booked", "Member is already booked to this class"));
+        case BookClassResults.MembershipExpired:
             return Results.Json(NewErr("membership_inactive", "Membership is expired"), statusCode: 403);
-
-        Booking new_booking = new(mem, cls);
-        IResult result;
-
-        if (cls.booked_count < cls.capacity) {
-            cls.IncrementBookedCount();
-            new_booking.SetBooked();
-            db.bookings.Add(new_booking);
-            result = Results.Created(route, new_booking.ToDto());
-        }
-        else {
-            new_booking.SetWaitlisted();
-            db.Add(new_booking);
-            int waitlisted_count = db.bookings.
-                Where(b => b.ClassId == class_id && b.status == Booking.StatusWaitlisted).
-                ToList().Count;
-            WaitListedDto waitdto = new(new_booking.status, waitlisted_count);
-            result = Results.Created(route, waitdto);
+        case BookClassResults.BookingSucceeded:
+            BookingDto bookingdto = new_booking.ToDto();
+            unique_keys.Add(unique_key, new(bookingdto));
+            return Results.Created(route, bookingdto);
+        case BookClassResults.BookingWaitlisted:
+            WaitListedDto waitlistdto = new WaitListedDto(new_booking.status, db.GetWaitlistPosition(class_id));
+            unique_keys.Add(unique_key, new(waitlistdto));
+            return Results.Created(route, waitlistdto);
         }
 
-        db.SaveChanges();
-        return result; 
+        return Results.Conflict("Unreachable");
     }
 
     static IResult DeleteBooking(int id, AppDbContext db)
     {
+        switch (BookingHelper.CancelBooking(id, db, out Booking? promoted)) {
+        case CancelBookingResults.BookingNotFound:
+            return Results.NotFound(NewErr("booking_not_found", "Booking does not exist"));
+        case CancelBookingResults.AlreadyCancelled:
+            return Results.Conflict(NewErr("already_cancelled", "Booking already cancelled"));
+        case CancelBookingResults.Cancelled:
+            BookingDeleteDto dto = new(id.ToString(), Booking.StatusCancelled, promoted?.ID());
+            return Results.Ok(dto);
+        }
+
+        return Results.Conflict("Unreachable");
+    }
+
+    static IResult GetBooking(int id, AppDbContext db)
+    {
         Booking? booking = db.bookings.Find(id);
         if (booking is null)
             return Results.NotFound(NewErr("booking_not_found", "Booking does not exist"));
-        if (booking.IsCancelled())
-            return Results.Conflict(NewErr("already_cancelled", "Booking already cancelled"));
-        Booking? promoted = null;
-        if (booking.IsBooked()) {
-            booking.SetCancelled();
-            var expired_members = db.members
-                .ToList()
-                .Where(m => !m.IsMembershipActive())
-                .Select(m => m.id)
-                .ToHashSet();
-            var grouped = db.bookings
-                .Where(b => b.ClassId == booking.ClassId && b.status == Booking.StatusWaitlisted)
-                .OrderBy(b => b.id)
-                .ToList()
-                .ToLookup(b => !expired_members.Contains(b.MemberId));
-            promoted = grouped[true].FirstOrDefault();
-            if (promoted is null)
-                db.classes.Find(booking.ClassId)?.DecrementBookedCount();
-            foreach (var b in grouped[false]) {
-                b.SetSkipped();
-            }
-        }
-        promoted?.SetBooked();
-        db.SaveChanges();
-        BookingDeleteDto dto = new(booking.ID(), booking.status, promoted?.ID());
-        return Results.Ok(dto);
+        return Results.Ok(BookingHelper.GetBooking(booking, db));
     }
 
     static void MapMemberFunctions(RouteGroupBuilder members_group)
@@ -193,10 +205,19 @@ public static class EndPointManager
     static void MapClassFunctions(RouteGroupBuilder class_group)
     {
         class_group.MapGet("/", (AppDbContext db) => GetAllClasses(db));
+        class_group.MapGet("/{class_id}", (string class_id, AppDbContext db) => GetClass(class_id, db));
         class_group.MapPost("/", (ClassDto cls, AppDbContext db) => CreateClass(cls, db));
         class_group.MapPost("/{class_id}/bookings", 
             (HttpRequest req, string class_id, MemberKeyDto mem_dto, AppDbContext db) => 
                 BookClass(req.Headers, class_id, mem_dto, db));
+    }
+
+    static void MapBookingFunctions(RouteGroupBuilder bookings_group)
+    {
+        bookings_group.MapGet("/{booking_id}",
+            (int booking_id, AppDbContext db) => GetBooking(booking_id, db));
+        bookings_group.MapDelete("/{booking_id}", 
+            (int booking_id, AppDbContext db) => DeleteBooking(booking_id, db));
     }
 
     public static void MapEndPoints(this WebApplication app)
@@ -208,9 +229,8 @@ public static class EndPointManager
         app.MapGet("/", () => "Hello World!");
         app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
         app.MapPost("/admin/reset", (AppDbContext db) => Reset(db));
-        bookings_group.MapDelete("/{booking_id}", 
-            (int booking_id, AppDbContext db) => DeleteBooking(booking_id, db));
         MapMemberFunctions(members_group);
         MapClassFunctions(class_group);
+        MapBookingFunctions(bookings_group);
     }
 }
