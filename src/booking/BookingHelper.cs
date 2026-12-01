@@ -51,7 +51,7 @@ public static class BookingHelper
         else {
             result = BookClassResults.BookingWaitlisted;
             new_booking.SetWaitlisted();
-            new_booking.waitlist_position = db.GetWaitlistPosition(class_id);
+            new_booking.waitlist_position = db.GetWaitlistPosition(class_id) + 1;
         }
 
         await db.bookings.AddAsync(new_booking);
@@ -73,20 +73,24 @@ public static class BookingHelper
         if (booking.IsBooked() || booking.IsWaitlisted()) {
             bool isbooked = booking.IsBooked();
             booking.SetCancelled();
-            Class? cls = await db.classes.FindAsync(booking.ClassId);
-            var valid_and_expired_bookings = db.GroupWaitlistedBookingsByValidity(booking.ClassId);
-            foreach (var b in valid_and_expired_bookings[false]) {
+            var waitlist = db.GetWaitlistedBookings(booking.ClassId);
+            Dictionary<string, Member> members_by_id = db.members 
+                .ToDictionary(m =>  m.id, m => m );
+            foreach (var b in waitlist) {
+                if (members_by_id.TryGetValue(b.MemberId, out Member mem) 
+                    && mem.IsMembershipActive()) {
+                    if (isbooked) {
+                        promoted_booking = b;
+                        promoted_booking.SetBooked();
+                        promoted_booking.waitlist_position = 0;
+                    }
+                    break;
+                }
                 b.SetSkipped();
             }
-            if (isbooked) {
-                promoted_booking = valid_and_expired_bookings[true].FirstOrDefault();
-                if (promoted_booking is not null) {
-                    promoted_booking.SetBooked();
-                    promoted_booking.waitlist_position = 0;
-                }
-                else {
-                    cls?.DecrementBookedCount();
-                }
+            if (isbooked && promoted_booking is null) {
+                Class? cls = await db.classes.FindAsync(booking.ClassId);
+                cls?.DecrementBookedCount();
             }
             int i = 1;
             foreach (var b in db.GetWaitlistedBookings(booking.ClassId)) {
