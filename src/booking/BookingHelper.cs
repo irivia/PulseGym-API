@@ -25,20 +25,20 @@ public enum CancelBookingResults {
 
 public static class BookingHelper
 {
-    public static BookClassResults BookClass(string class_id, string member_id, AppDbContext db, out Booking? new_booking)
+    public static async Task<(BookClassResults, Booking?)> BookClass(string class_id, string member_id, AppDbContext db)
     {
         Class? cls;
         Member? mem;
-        new_booking = null;
+        Booking? new_booking = null;
 
-        if ((cls = db.classes.Find(class_id)) is null) 
-            return BookClassResults.ClassNotFound;
-        if ((mem = db.members.Find(member_id)) is null)
-            return BookClassResults.MemberNotFound;
+        if ((cls = await db.classes.FindAsync(class_id)) is null) 
+            return (BookClassResults.ClassNotFound, new_booking);
+        if ((mem = await db.members.FindAsync(member_id)) is null)
+            return (BookClassResults.MemberNotFound, new_booking);
         if (db.GetBooking(class_id, member_id) is not null)
-            return BookClassResults.AlreadyBooked;
+            return (BookClassResults.AlreadyBooked, new_booking);
         if (mem.IsMembershipActive() == false)
-            return BookClassResults.MembershipExpired;
+            return (BookClassResults.MembershipExpired, new_booking);
 
         new_booking = new(class_id, member_id);
         BookClassResults result;
@@ -54,26 +54,26 @@ public static class BookingHelper
             new_booking.waitlist_position = db.GetWaitlistPosition(class_id);
         }
 
-        db.bookings.Add(new_booking);
-        db.SaveChanges();
+        await db.bookings.AddAsync(new_booking);
+        await db.SaveChangesAsync();
 
-        return result;
+        return (result, new_booking);
     }
 
-    public static CancelBookingResults CancelBooking(int booking_id, AppDbContext db, out Booking? promoted_booking)
+    public static async Task<(CancelBookingResults, Booking?)> CancelBooking(int booking_id, AppDbContext db)
     {
-        Booking? booking = db.bookings.Find(booking_id);
-        promoted_booking = null;
+        Booking? booking = await db.bookings.FindAsync(booking_id);
+        Booking? promoted_booking = null;
         
         if (booking is null)
-            return CancelBookingResults.BookingNotFound;
+            return (CancelBookingResults.BookingNotFound, promoted_booking);
         if (booking.IsCancelled())
-            return CancelBookingResults.AlreadyCancelled;
+            return (CancelBookingResults.AlreadyCancelled, promoted_booking);
 
         if (booking.IsBooked() || booking.IsWaitlisted()) {
             bool isbooked = booking.IsBooked();
             booking.SetCancelled();
-            Class? cls = db.classes.Find(booking.ClassId);
+            Class? cls = await db.classes.FindAsync(booking.ClassId);
             var valid_and_expired_bookings = db.GroupWaitlistedBookingsByValidity(booking.ClassId);
             foreach (var b in valid_and_expired_bookings[false]) {
                 b.SetSkipped();
@@ -94,9 +94,9 @@ public static class BookingHelper
             }
         }
 
-        db.SaveChanges();
+        await db.SaveChangesAsync();
 
-        return CancelBookingResults.Cancelled;
+        return (CancelBookingResults.Cancelled, promoted_booking);
     }
 
     public static GetBookingDto GetBooking(Booking booking, AppDbContext db)

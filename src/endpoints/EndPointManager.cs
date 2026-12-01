@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore.Update;
 using Microsoft.Net.Http.Headers;
 using System.IO.Pipelines;
 using PulseGym.src.booking;
+using System.Xml.XPath;
 
 namespace PulseGym.src.endpoints;
 
@@ -51,12 +52,12 @@ public static class EndPointManager
         );
     }    
 
-    static IResult Reset(AppDbContext db)
+    static async Task<IResult> Reset(AppDbContext db)
     {
         db.members.ExecuteDelete();
         db.classes.ExecuteDelete();
         db.bookings.ExecuteDelete();
-        db.SaveChanges();
+        await db.SaveChangesAsync();
 
         return Results.NoContent();
     }
@@ -66,14 +67,14 @@ public static class EndPointManager
         return Results.Ok(db.members);
     }
 
-    static IResult GetMemberById(string id, AppDbContext db)
+    static async Task<IResult> GetMemberById(string id, AppDbContext db)
     {
-        return Results.Ok(db.members.Find(id));
+        return Results.Ok(await db.members.FindAsync(id));
     }
 
-    static IResult CreateMember(MemberDto mem_dto, AppDbContext db)
+    static async Task<IResult> CreateMember(MemberDto mem_dto, AppDbContext db)
     {
-        if (db.members.Find(mem_dto.id) is not null) {
+        if (await db.members.FindAsync(mem_dto.id) is not null) {
             return Results.Conflict(NewErr("member_exists",
                 $"member {mem_dto.id} already exists"));
         }
@@ -82,13 +83,13 @@ public static class EndPointManager
             return Results.BadRequest(NewErr("invalid_request", "Missing or invalid input"));
         }
         db.members.Add(member);
-        db.SaveChanges();
+        await db.SaveChangesAsync();
         return Results.Created("members", mem_dto);
     }
 
-    static IResult UpdateMember(string id, MemberPatchDto patches, AppDbContext db)
+    static async Task<IResult> UpdateMember(string id, MemberPatchDto patches, AppDbContext db)
     {
-        Member? m = db.members.Find(id);
+        Member? m = await db.members.FindAsync(id);
         if (m is null) {
             return Results.NotFound();
         }
@@ -96,13 +97,13 @@ public static class EndPointManager
             return Results.BadRequest(NewErr("invalid_request", "Invalid time format"));
         }
         m.membership_expires_at = patches.membership_expires_at;
-        db.SaveChanges();
+        await db.SaveChangesAsync();
         return Results.Ok(new MemberDto(m.id, m.name, m.membership_expires_at));
    }
 
-    static IResult CreateClass(ClassDto cls, AppDbContext db)
+    static async Task<IResult> CreateClass(ClassDto cls, AppDbContext db)
     {
-        if (db.classes.Find(cls.id) is not null) {
+        if (await db.classes.FindAsync(cls.id) is not null) {
             return Results.Conflict(NewErr("class_exists",
                 $"class {cls.id} already exists"));
         }
@@ -111,7 +112,7 @@ public static class EndPointManager
             return Results.BadRequest(NewErr("invalid_request", "Missing or invalid input"));
         }
         db.classes.Add(new_class);
-        db.SaveChanges();
+        await db.SaveChangesAsync();
         return Results.Created("classes", cls);
     }
 
@@ -120,16 +121,16 @@ public static class EndPointManager
         return Results.Ok(db.classes);
     }
 
-    static IResult GetClass(string class_id, AppDbContext db)
+    static async Task<IResult> GetClass(string class_id, AppDbContext db)
     {
-        Class? cls = db.classes.Find(class_id);
+        Class? cls = await db.classes.FindAsync(class_id);
         if (cls is null)
             return Results.NotFound(NewErr("class_not_found", "Class doesn't exist")); 
 
         return Results.Ok(db.GetClassWithWaitlist(cls));
     }
 
-    static IResult BookClass(IHeaderDictionary header, string class_id, MemberKeyDto mem_dto, AppDbContext db)
+    static async Task<IResult> BookClass(IHeaderDictionary header, string class_id, MemberKeyDto mem_dto, AppDbContext db)
     {
         if (!header.TryGetValue("Idempotency-Key", out var unique_key))
             return Results.BadRequest(NewErr("invalid_request", "Missing Idempotency-Key or bad body"));
@@ -138,14 +139,14 @@ public static class EndPointManager
         string member_id = mem_dto.member_id;
 
         if (unique_keys.ContainsKey(unique_key)) {
-            BookingResult result = unique_keys[unique_key];
-            if (result.tag == BookingTag.Booked)
-                return Results.Ok(result.booking);
+            BookingResult res = unique_keys[unique_key];
+            if (res.tag == BookingTag.Booked)
+                return Results.Ok(res.booking);
             else
-                return Results.Ok(result.waitlisted);
+                return Results.Ok(res.waitlisted);
         }
-
-        switch (BookingHelper.BookClass(class_id, member_id,db, out Booking? new_booking)) {
+        (BookClassResults res, Booking? new_booking) result;
+        switch ((result = await BookingHelper.BookClass(class_id, member_id,db)).res) {
         case BookClassResults.MemberNotFound:
             return Results.NotFound(NewErr("member_not_found", "Member doesn't exist")); 
         case BookClassResults.ClassNotFound:
@@ -155,11 +156,11 @@ public static class EndPointManager
         case BookClassResults.MembershipExpired:
             return Results.Json(NewErr("membership_inactive", "Membership is expired"), statusCode: 403);
         case BookClassResults.BookingSucceeded:
-            BookingDto bookingdto = new_booking.ToDto();
+            BookingDto bookingdto = result.new_booking.ToDto();
             unique_keys.Add(unique_key, new(bookingdto));
             return Results.Created(route, bookingdto);
         case BookClassResults.BookingWaitlisted:
-            WaitListedDto waitlistdto = new WaitListedDto(new_booking.ID(), new_booking.status, db.GetWaitlistPosition(class_id));
+            WaitListedDto waitlistdto = new WaitListedDto(result.new_booking.ID(), result.new_booking.status, db.GetWaitlistPosition(class_id));
             unique_keys.Add(unique_key, new(waitlistdto));
             return Results.Created(route, waitlistdto);
         }
@@ -167,24 +168,25 @@ public static class EndPointManager
         return Results.Conflict("Unreachable");
     }
 
-    static IResult DeleteBooking(int id, AppDbContext db)
+    static async Task<IResult> DeleteBooking(int id, AppDbContext db)
     {
-        switch (BookingHelper.CancelBooking(id, db, out Booking? promoted)) {
+        (CancelBookingResults res, Booking? promoted) result;
+        switch ((result = await BookingHelper.CancelBooking(id, db)).res) {
         case CancelBookingResults.BookingNotFound:
             return Results.NotFound(NewErr("booking_not_found", "Booking does not exist"));
         case CancelBookingResults.AlreadyCancelled:
             return Results.Conflict(NewErr("already_cancelled", "Booking already cancelled"));
         case CancelBookingResults.Cancelled:
-            BookingDeleteDto dto = new(id.ToString(), Booking.StatusCancelled, promoted?.ID());
+            BookingDeleteDto dto = new(id.ToString(), Booking.StatusCancelled, result.promoted?.ID());
             return Results.Ok(dto);
         }
 
         return Results.Conflict("Unreachable");
     }
 
-    static IResult GetBooking(int id, AppDbContext db)
+    static async Task<IResult> GetBooking(int id, AppDbContext db)
     {
-        Booking? booking = db.bookings.Find(id);
+        Booking? booking = await db.bookings.FindAsync(id);
         if (booking is null)
             return Results.NotFound(NewErr("booking_not_found", "Booking does not exist"));
         return Results.Ok(BookingHelper.GetBooking(booking, db));
