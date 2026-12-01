@@ -159,7 +159,7 @@ public static class EndPointManager
             unique_keys.Add(unique_key, new(bookingdto));
             return Results.Created(route, bookingdto);
         case BookClassResults.BookingWaitlisted:
-            WaitListedDto waitlistdto = new WaitListedDto(new_booking.status, db.GetWaitlistPosition(class_id));
+            WaitListedDto waitlistdto = new WaitListedDto(new_booking.ID(), new_booking.status, db.GetWaitlistPosition(class_id));
             unique_keys.Add(unique_key, new(waitlistdto));
             return Results.Created(route, waitlistdto);
         }
