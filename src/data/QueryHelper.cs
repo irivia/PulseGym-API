@@ -56,6 +56,7 @@ public static class QueryHelper
             .Where(b => b.ClassId == cls.id)
             .ToList();
         string[] booked_mem_ids = bookings
+            .Where(b => b.status == Booking.StatusBooked)
             .Select(b => b.MemberId)
             .ToArray();
         ClassWaitListDto[] waitlist = bookings
