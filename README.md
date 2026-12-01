@@ -23,7 +23,7 @@ A gym class booking service with waitlists, built with **C# / .NET 8 (ASP.NET mi
 
 -   **Finer-grained locking:** One lock per class, so different classes book in parallel, with the idempotency key checked inside the class lock.
 -   **Optimization:** More thought out queries, caching and better concurrency use.
--   **Testing:** Test the API spec more thoroughly and better edge-case handling. 
+-   **Testing:** Test the API spec more thoroughly and add better edge-case handling. 
 
 ## Authorship
 
