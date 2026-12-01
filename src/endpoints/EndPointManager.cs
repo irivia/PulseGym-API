@@ -81,7 +81,7 @@ public static class EndPointManager
     static async Task<IResult> CreateMember(MemberDto mem_dto, AppDbContext db)
     {
         await member_post_lock.WaitAsync();
-        {
+        try {
             Member? m = await db.members.FindAsync(mem_dto.id);
             if (m is not null) {
                 return Results.Conflict(NewErr("member_exists",
@@ -94,7 +94,9 @@ public static class EndPointManager
             await db.members.AddAsync(member);
             await db.SaveChangesAsync();
         } 
-        member_post_lock.Release();
+        finally {
+            member_post_lock.Release();
+        }
         return Results.Created("members", mem_dto);
     }
 
@@ -102,7 +104,7 @@ public static class EndPointManager
     {
         Member? m;
         await member_patch_lock.WaitAsync();
-        {
+        try {
             m = await db.members.FindAsync(id);
             if (m is null) {
                 return Results.NotFound();
@@ -112,14 +114,17 @@ public static class EndPointManager
             }
             m.membership_expires_at = patches.membership_expires_at;
             await db.SaveChangesAsync();
-        } member_patch_lock.Release(); 
+        } 
+        finally {
+            member_patch_lock.Release(); 
+        }
         return Results.Ok(new MemberDto(m.id, m.name, m.membership_expires_at));
    }
 
     static async Task<IResult> CreateClass(ClassDto cls, AppDbContext db)
     {
         await classes_lock.WaitAsync();
-        {
+        try {
             if (await db.classes.FindAsync(cls.id) is not null) {
                 return Results.Conflict(NewErr("class_exists",
                     $"class {cls.id} already exists"));
@@ -130,7 +135,10 @@ public static class EndPointManager
             }
             await db.classes.AddAsync(new_class);
             await db.SaveChangesAsync();
-        } classes_lock.Release();
+        } 
+        finally {
+            classes_lock.Release();
+        }
         return Results.Created("classes", cls);
     }
 
@@ -156,37 +164,40 @@ public static class EndPointManager
         string route = $"classes/{class_id}/bookings";
         string member_id = mem_dto.member_id;
 
-        if (unique_keys.TryGetValue(unique_key, out BookingResult unique_value)) {
-            if (unique_value.tag == BookingTag.Booked)
-                return Results.Ok(unique_value.booking);
-            else
-                return Results.Ok(unique_value.waitlisted);
-        }
-
-        (BookClassResults res, Booking? new_booking) result;
-
         await bookings_lock.WaitAsync();
-        {
-            result = await BookingHelper.BookClass(class_id, member_id,db);
-        } bookings_lock.Release();
+        try {
+            if (unique_keys.TryGetValue(unique_key, out BookingResult unique_value)) {
+                if (unique_value.tag == BookingTag.Booked)
+                    return Results.Ok(unique_value.booking);
+                else
+                    return Results.Ok(unique_value.waitlisted);
+            }
 
-        switch (result.res) {
-        case BookClassResults.MemberNotFound:
-            return Results.NotFound(NewErr("member_not_found", "Member doesn't exist")); 
-        case BookClassResults.ClassNotFound:
-            return Results.NotFound(NewErr("class_not_found", "Class doesn't exist")); 
-        case BookClassResults.AlreadyBooked:
-            return Results.Conflict(NewErr("already_booked", "Member is already booked to this class"));
-        case BookClassResults.MembershipExpired:
-            return Results.Json(NewErr("membership_inactive", "Membership is expired"), statusCode: 403);
-        case BookClassResults.BookingSucceeded:
-            BookingDto bookingdto = result.new_booking.ToDto();
-            unique_keys[unique_key] = new(bookingdto);
-            return Results.Created(route, bookingdto);
-        case BookClassResults.BookingWaitlisted:
-            WaitListedDto waitlistdto = new WaitListedDto(result.new_booking.ID(), result.new_booking.status, db.GetWaitlistPosition(class_id));
-            unique_keys[unique_key] = new(waitlistdto);
-            return Results.Created(route, waitlistdto);
+            (BookClassResults res, Booking? new_booking) result;
+            
+            result = await BookingHelper.BookClass(class_id, member_id,db);
+
+            switch (result.res) {
+            case BookClassResults.MemberNotFound:
+                return Results.NotFound(NewErr("member_not_found", "Member doesn't exist")); 
+            case BookClassResults.ClassNotFound:
+                return Results.NotFound(NewErr("class_not_found", "Class doesn't exist")); 
+            case BookClassResults.AlreadyBooked:
+                return Results.Conflict(NewErr("already_booked", "Member is already booked to this class"));
+            case BookClassResults.MembershipExpired:
+                return Results.Json(NewErr("membership_inactive", "Membership is expired"), statusCode: 403);
+            case BookClassResults.BookingSucceeded:
+                BookingDto bookingdto = result.new_booking.ToDto();
+                unique_keys[unique_key] = new(bookingdto);
+                return Results.Created(route, bookingdto);
+            case BookClassResults.BookingWaitlisted:
+                WaitListedDto waitlistdto = new WaitListedDto(result.new_booking.ID(), result.new_booking.status, db.GetWaitlistPosition(class_id));
+                unique_keys[unique_key] = new(waitlistdto);
+                return Results.Created(route, waitlistdto);
+            }
+        }
+        finally {
+            bookings_lock.Release();
         }
 
         return Results.Conflict("Unreachable");
@@ -195,10 +206,14 @@ public static class EndPointManager
     static async Task<IResult> DeleteBooking(int id, AppDbContext db)
     {
         (CancelBookingResults res, Booking? promoted) result;
+
         await bookings_lock.WaitAsync();
-        {
+        try {
             result = await BookingHelper.CancelBooking(id, db);
-        } bookings_lock.Release();
+        } 
+        finally {
+            bookings_lock.Release();
+        }
 
         switch (result.res) {
         case CancelBookingResults.BookingNotFound:
