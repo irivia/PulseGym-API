@@ -203,8 +203,11 @@ public static class EndPointManager
         return Results.Conflict("Unreachable");
     }
 
-    static async Task<IResult> DeleteBooking(int id, AppDbContext db)
+    static async Task<IResult> DeleteBooking(string str_id, AppDbContext db)
     {
+        if (!Int32.TryParse(str_id, out int id))
+            return Results.BadRequest(NewErr("invalid_request", "Booking key must be an integer"));
+
         (CancelBookingResults res, Booking? promoted) result;
 
         await bookings_lock.WaitAsync();
@@ -228,8 +231,11 @@ public static class EndPointManager
         return Results.Conflict("Unreachable");
     }
 
-    static async Task<IResult> GetBooking(int id, AppDbContext db)
+    static async Task<IResult> GetBooking(string str_id, AppDbContext db)
     {
+        if (!Int32.TryParse(str_id, out int id))
+            return Results.BadRequest(NewErr("invalid_request", "Booking key must be an integer"));
+
         Booking? booking = await db.bookings.FindAsync(id);
         if (booking is null)
             return Results.NotFound(NewErr("booking_not_found", "Booking does not exist"));
@@ -261,9 +267,9 @@ public static class EndPointManager
     static void MapBookingFunctions(RouteGroupBuilder bookings_group)
     {
         bookings_group.MapGet("/{booking_id}",
-            (int booking_id, AppDbContext db) => GetBooking(booking_id, db));
+            (string booking_id, AppDbContext db) => GetBooking(booking_id, db));
         bookings_group.MapDelete("/{booking_id}", 
-            (int booking_id, AppDbContext db) => DeleteBooking(booking_id, db));
+            (string booking_id, AppDbContext db) => DeleteBooking(booking_id, db));
     }
 
     public static void MapEndPoints(this WebApplication app)
