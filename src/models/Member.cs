@@ -10,18 +10,9 @@ namespace PulseGym.src.models;
 
 public class Member
 {
-    private DateTime _membership_expires_at = DateTime.MinValue;
     public string id  { get; set; }
     public string name { get; set; }
-    public string membership_expires_at {
-        get => _membership_expires_at.ToISOUtcString();
-        set {
-            DateTime? dt = value.ToISOUtcDateTime();
-            if (dt is not null) {
-                _membership_expires_at = (DateTime)dt;
-            }
-        }
-    }
+    public string membership_expires_at { get; set; }
 
     private Member()
     {
@@ -32,18 +23,17 @@ public class Member
         Member m = new();
         if (dto.id.Length == 0)
             return null;
-        DateTime? dt = dto.membership_expires_at.ToISOUtcDateTime();
-        if (dt is null)
+        if (dto.membership_expires_at.ToISOUtcDateTime() is null)
             return null;
         m.id = dto.id;
         m.name = dto.name;
-        m._membership_expires_at = (DateTime)dt;
+        m.membership_expires_at = dto.membership_expires_at;
 
         return m;
     }
 
     public bool IsMembershipActive()
     {
-        return _membership_expires_at > DateTime.UtcNow;
+        return (membership_expires_at.ToISOUtcDateTime() ?? DateTime.MinValue) > DateTime.UtcNow;
     }
 }
